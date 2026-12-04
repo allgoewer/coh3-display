@@ -55,6 +55,7 @@ embedded-graphics = "0.8.2"
 embedded-io-async = "0.7.0"
 ssd1306 = { version = "0.10.0", features = ["async"] }
 esp-storage = { version = "0.10", features = ["esp32c6"] }
+u8g2-fonts = "0.9.1"
 
 
 # For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html

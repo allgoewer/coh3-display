@@ -70,8 +70,9 @@ Player fields:
 - `elo`, `wins`, `losses`, `streak`: integers for the match's mode and the player's faction, or
   `-` when unknown (unrated, AI, API down). `streak` is negative for a losing streak.
 - `country`: two-letter code, or `-`.
-- `name`: at most 24 chars, UTF-8. Control characters are removed and characters outside
-  Latin-1 are replaced by `?`, because that is what the display font covers.
+- `name`: at most 24 chars and 80 bytes, UTF-8, without control characters. Firmware after
+  2.0.0 draws Latin, Cyrillic, Greek, Chinese (GB2312), Japanese and Korean, and draws `?` for
+  any other character. Firmware 2.0.0 and older draws only Latin-1 and keeps the first 48 bytes.
 
 The host repeats the current frame every 5 seconds, so the display recovers on its own after
 a reset or replug. Lines longer than 128 bytes and unknown line types are ignored by the display.

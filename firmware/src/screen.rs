@@ -6,8 +6,8 @@ use display_protocol::frame::{HOST_TIMEOUT, NORMAL_BRIGHTNESS};
 use display_protocol::{Frame, Match, OwnStats, Player};
 use embassy_futures::select::{Either, select};
 use embassy_time::{Duration, Ticker, Timer};
-use embedded_graphics::mono_font::iso_8859_1::{FONT_7X13_BOLD, FONT_9X18_BOLD};
-use embedded_graphics::mono_font::{MonoFont, MonoTextStyle};
+use embedded_graphics::mono_font::MonoTextStyle;
+use embedded_graphics::mono_font::iso_8859_1::FONT_9X18_BOLD;
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
@@ -19,6 +19,7 @@ use heapless::String;
 use ssd1306::prelude::*;
 use ssd1306::{I2CDisplayInterface, Ssd1306Async};
 
+use crate::lettering;
 use crate::net::wifi_state;
 use crate::{DISPLAY_READY, FRAME};
 
@@ -130,13 +131,39 @@ fn idle() -> Mode {
     Mode::Idle { ticks: 0, tank: Tank::entering() }
 }
 
-fn text<D: DrawTarget<Color = BinaryColor>>(target: &mut D, content: &str, at: Point, font: &MonoFont<'_>) {
-    let style = MonoTextStyle::new(font, BinaryColor::On);
-    let _ = Text::with_baseline(content, at, style, Baseline::Top).draw(target);
+/// The two sizes of text.
+#[derive(Clone, Copy)]
+enum Face {
+    /// The 13-pixel line, for names and titles in any script [`lettering`] covers.
+    Line,
+    /// Big 9×18 letters, for numbers and other text the firmware writes itself.
+    Big,
 }
 
-fn text_width(content: &str, font: &MonoFont<'_>) -> i32 {
-    content.chars().count() as i32 * font.character_size.width as i32
+impl Face {
+    fn height(self) -> u32 {
+        match self {
+            Face::Line => lettering::HEIGHT,
+            Face::Big => FONT_9X18_BOLD.character_size.height,
+        }
+    }
+}
+
+fn text<D: DrawTarget<Color = BinaryColor>>(target: &mut D, content: &str, at: Point, font: Face) {
+    match font {
+        Face::Line => lettering::draw(target, content, at),
+        Face::Big => {
+            let style = MonoTextStyle::new(&FONT_9X18_BOLD, BinaryColor::On);
+            let _ = Text::with_baseline(content, at, style, Baseline::Top).draw(target);
+        }
+    }
+}
+
+fn text_width(content: &str, font: Face) -> i32 {
+    match font {
+        Face::Line => lettering::width(content),
+        Face::Big => content.chars().count() as i32 * FONT_9X18_BOLD.character_size.width as i32,
+    }
 }
 
 /// Offset of text that is `overflow` pixels too wide: rest, scroll to the end, rest, scroll back.
@@ -163,7 +190,7 @@ fn scrolling_text<D: DrawTarget<Color = BinaryColor>>(
     target: &mut D,
     content: &str,
     area: Rectangle,
-    font: &MonoFont<'_>,
+    font: Face,
     tick: u32,
 ) -> i32 {
     let overflow = (text_width(content, font) - area.size.width as i32).max(0);
@@ -173,8 +200,8 @@ fn scrolling_text<D: DrawTarget<Color = BinaryColor>>(
 }
 
 /// A full-width line starting at `y`.
-fn line_area(y: i32, font: &MonoFont<'_>) -> Rectangle {
-    Rectangle::new(Point::new(0, y), Size::new(WIDTH as u32, font.character_size.height))
+fn line_area(y: i32, font: Face) -> Rectangle {
+    Rectangle::new(Point::new(0, y), Size::new(WIDTH as u32, font.height()))
 }
 
 fn faction_name(code: char) -> &'static str {
@@ -219,7 +246,7 @@ fn draw_title<D: DrawTarget<Color = BinaryColor>>(
     pages: usize,
     tick: u32,
 ) -> i32 {
-    let font = &FONT_7X13_BOLD;
+    let font = Face::Line;
     let markers = if pages > 1 { pages.min(MAX_MARKERS) as i32 } else { 0 };
     // Two pages sit side by side; more are stacked in two rows to leave the title its room.
     let rows = if markers > 2 { 2 } else { 1 };
@@ -256,9 +283,9 @@ fn draw_title<D: DrawTarget<Color = BinaryColor>>(
 fn draw_player<D: DrawTarget<Color = BinaryColor>>(target: &mut D, player: &Player, tick: u32) -> i32 {
     // 13 + 18 + 18 rows is one more than the blue area has, so the rating line starts on the
     // name's last row; the big font's top rows are empty, so nothing collides.
-    let name_font = &FONT_7X13_BOLD;
-    let rating_font = &FONT_9X18_BOLD;
-    let record_font = &FONT_9X18_BOLD;
+    let name_font = Face::Line;
+    let rating_font = Face::Big;
+    let record_font = Face::Big;
     let (name_y, rating_y, record_y) = (HEADER_HEIGHT, HEADER_HEIGHT + 12, HEADER_HEIGHT + 30);
 
     let mut overflow = scrolling_text(target, &player.name, line_area(name_y, name_font), name_font, tick);
@@ -309,8 +336,8 @@ struct Drawn {
 /// Draws the status screen: what the display is waiting for and how its WiFi is doing.
 fn draw_status<D: DrawTarget<Color = BinaryColor>>(target: &mut D) {
     let _ = target.clear(BinaryColor::Off);
-    text(target, "CoH3", Point::new(1, 1), &FONT_7X13_BOLD);
-    text(target, "Waiting for match", Point::new(0, HEADER_HEIGHT + 4), &FONT_7X13_BOLD);
+    text(target, "CoH3", Point::new(1, 1), Face::Line);
+    text(target, "Waiting for match", Point::new(0, HEADER_HEIGHT + 4), Face::Line);
     let mut wifi: String<24> = String::new();
     let _ = match wifi_state() {
         WifiState::Unset => write!(wifi, "WiFi not set up"),
@@ -319,7 +346,7 @@ fn draw_status<D: DrawTarget<Color = BinaryColor>>(target: &mut D) {
         WifiState::Up(Some(ip)) => write!(wifi, "{ip}"),
         WifiState::Up(None) => write!(wifi, "WiFi up"),
     };
-    text(target, &wifi, Point::new(0, HEADER_HEIGHT + 28), &FONT_7X13_BOLD);
+    text(target, &wifi, Point::new(0, HEADER_HEIGHT + 28), Face::Line);
 }
 
 fn draw_idle<D: DrawTarget<Color = BinaryColor>>(target: &mut D, tank: &Tank) {
@@ -359,7 +386,7 @@ fn draw_stats<D: DrawTarget<Color = BinaryColor>>(target: &mut D, own: &OwnStats
 
     let mut mode: String<4> = String::new();
     let _ = write!(mode, "{team_size}v{team_size}");
-    text(target, &mode, Point::new(0, HEADER_HEIGHT), &FONT_9X18_BOLD);
+    text(target, &mode, Point::new(0, HEADER_HEIGHT), Face::Big);
     for (index, (rating, faction)) in ratings.iter().zip(['A', 'B', 'D', 'G']).enumerate() {
         let mut cell: String<12> = String::new();
         let _ = match rating {
@@ -368,7 +395,7 @@ fn draw_stats<D: DrawTarget<Color = BinaryColor>>(target: &mut D, own: &OwnStats
         };
         // Two columns, the left one against the left edge and the right one against the
         // right edge, which keeps them apart: only "Wehr 1302" is nine characters long.
-        let font = &FONT_7X13_BOLD;
+        let font = Face::Line;
         let x = if index % 2 == 0 { 0 } else { WIDTH - text_width(&cell, font) };
         // Two rows with 5 pixels between them. The upper one starts on the mode line's last
         // row, which is empty: its letters have no tails.

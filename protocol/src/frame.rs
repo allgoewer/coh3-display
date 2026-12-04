@@ -9,6 +9,9 @@ pub const MAX_PLAYERS: usize = 8;
 pub const MAX_LINE: usize = 128;
 /// How many characters of a player's name the display is sent.
 pub const MAX_NAME: usize = 24;
+/// Bytes for a name: room for [`MAX_NAME`] characters of three bytes, like Chinese ones, while
+/// the longest player line stays within [`MAX_LINE`].
+pub const NAME_BYTES: usize = 80;
 /// Map titles get more room: the longest is "Überquerung des Rapido-Flusses".
 pub const MAX_MAP: usize = 32;
 /// The brightness of a match whose frame does not say.
@@ -30,7 +33,7 @@ pub struct Player {
     pub streak: Option<i32>,
     /// Two-letter code, empty when unknown.
     pub country: String<4>,
-    pub name: String<48>,
+    pub name: String<NAME_BYTES>,
 }
 
 impl Player {
@@ -54,7 +57,7 @@ pub struct Match {
 /// The player's own ratings, for the time the game sits in its menu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OwnStats {
-    pub name: String<48>,
+    pub name: String<NAME_BYTES>,
     /// How bright to show them, as for a match. A frame that does not say gets 1 (low).
     pub brightness: u8,
     /// One page per mode the host sent: the team size (1 for 1v1, up to 4), and the rating
@@ -84,12 +87,12 @@ fn fit<const N: usize>(text: &str) -> String<N> {
     out
 }
 
-/// Cuts text down to what the display can show: no control characters, Latin-1 only, at
-/// most `max_chars` of them and no more than fit.
+/// Cuts text down to what the display can show: no control characters, at most `max_chars`
+/// of them and no more than fit. A character the display has no glyph for it draws as `?`.
 pub fn display_text<const N: usize>(text: &str, max_chars: usize) -> String<N> {
     let mut out = String::new();
     for c in text.chars().filter(|c| !c.is_control()).take(max_chars) {
-        if out.push(if (c as u32) <= 0xFF { c } else { '?' }).is_err() {
+        if out.push(c).is_err() {
             break;
         }
     }
@@ -356,7 +359,8 @@ pub(crate) mod tests {
             losses: Some(u32::MAX),
             streak: Some(i32::MIN),
             country: fit("de"),
-            name: display_text(&"ü".repeat(40), MAX_NAME),
+            // Three bytes each.
+            name: display_text(&"中".repeat(40), MAX_NAME),
         };
         assert_eq!(wide.name.chars().count(), MAX_NAME);
         let map = display_text(&"ü".repeat(40), MAX_MAP);
@@ -429,8 +433,11 @@ pub(crate) mod tests {
 
     #[test]
     fn text_is_made_safe_for_the_display() {
-        let name: String<48> = display_text("Tab\there Paweł and a very long tail", MAX_NAME);
-        assert_eq!(name.as_str(), "Tabhere Pawe? and a very");
+        let name: String<NAME_BYTES> = display_text("Tab\there Paweł and a very long tail", MAX_NAME);
+        assert_eq!(name.as_str(), "Tabhere Paweł and a very");
+        // Other scripts go through as they are.
+        let name: String<NAME_BYTES> = display_text("张伟 Владимир 김민준", MAX_NAME);
+        assert_eq!(name.as_str(), "张伟 Владимир 김민준");
         // Never more than fits, and never half a character.
         let short: String<4> = display_text("äöü", MAX_NAME);
         assert_eq!(short.as_str(), "äö");

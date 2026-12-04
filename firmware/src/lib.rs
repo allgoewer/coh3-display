@@ -1,6 +1,7 @@
 #![no_std]
 
 pub mod credentials;
+pub mod lettering;
 pub mod net;
 pub mod screen;
 pub mod serial;

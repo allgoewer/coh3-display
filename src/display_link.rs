@@ -636,7 +636,7 @@ mod tests {
     fn names_are_made_safe_for_the_display() {
         let players = vec![player(0, 0, "Tab\there Paweł and a very long tail", "frontend", None)];
         let frame = encode(&info(players), false, Lang::En, Brightness::Normal);
-        assert_eq!(frame.lines().nth(2).unwrap(), "P\t?\t-\t-\t-\t-\t-\tTabhere Pawe? and a very");
+        assert_eq!(frame.lines().nth(2).unwrap(), "P\t?\t-\t-\t-\t-\t-\tTabhere Paweł and a very");
     }
 
     #[test]
