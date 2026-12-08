@@ -50,6 +50,8 @@ pub struct MenuModel {
     pub tooltip: String,
     /// At least one display confirmed it is showing the current match.
     pub connected: bool,
+    /// A newer version of the app is out; the icon carries a warning triangle.
+    pub update_available: bool,
     pub entries: Vec<Entry>,
 }
 
@@ -202,7 +204,7 @@ pub fn build(
 
     let acks = links.usb.iter().map(|usb| usb.ack).chain(links.wifi.iter().map(|wifi| wifi.ack));
     let connected = acks.into_iter().any(|ack| ack == Some(Ack::Shown));
-    MenuModel { tooltip, connected, entries }
+    MenuModel { tooltip, connected, update_available: update.is_some(), entries }
 }
 
 #[cfg(test)]
@@ -334,6 +336,7 @@ mod tests {
         let app = |entry: &Entry| matches!(entry, Entry::Submenu { label, .. } if label.starts_with("CoH3 Display "));
 
         let model = with(Some("9.9.0"), Lang::En);
+        assert!(model.update_available);
         let [.., separator, update, version, quit] = model.entries.as_slice() else {
             panic!("the menu is too short");
         };
@@ -347,6 +350,7 @@ mod tests {
 
         // Nothing newer, or the check has not answered: the menu is as it always was.
         let model = with(None, Lang::En);
+        assert!(!model.update_available);
         let [.., separator, version, _] = model.entries.as_slice() else {
             panic!("the menu is too short");
         };

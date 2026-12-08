@@ -63,11 +63,12 @@ enum Action {
     Quit,
 }
 
-/// The app's icon, lit when a display is showing the match and grey otherwise. Drawn at the
-/// size the notification area uses, so Windows does not have to shrink it.
-fn icon(connected: bool) -> Option<Icon> {
+/// The app's icon, lit when a display is showing the match and grey otherwise, with a warning
+/// triangle when a newer version is out. Drawn at the size the notification area uses, so
+/// Windows does not have to shrink it.
+fn icon(model: &MenuModel) -> Option<Icon> {
     let size = win::small_icon_size();
-    Icon::from_rgba(icon::render(size, connected), size, size).ok()
+    Icon::from_rgba(icon::render(size, model.connected, model.update_available), size, size).ok()
 }
 
 /// Opens a file or URL with its default program, without flashing a console window.
@@ -165,13 +166,14 @@ impl App {
             Some(tray) => {
                 tray.set_menu(Some(Box::new(menu)));
                 let _ = tray.set_tooltip(Some(&model.tooltip));
-                if self.shown.as_ref().map(|shown| shown.connected) != Some(model.connected) {
-                    let _ = tray.set_icon(icon(model.connected));
+                let look = |model: &MenuModel| (model.connected, model.update_available);
+                if self.shown.as_ref().map(look) != Some(look(&model)) {
+                    let _ = tray.set_icon(icon(&model));
                 }
             }
             None => {
                 let mut builder = TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip(&model.tooltip);
-                if let Some(icon) = icon(model.connected) {
+                if let Some(icon) = icon(&model) {
                     builder = builder.with_icon(icon);
                 }
                 match builder.build() {

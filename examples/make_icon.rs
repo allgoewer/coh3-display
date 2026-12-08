@@ -22,7 +22,7 @@ fn image(size: u32) -> Vec<u8> {
     data.extend_from_slice(&32u16.to_le_bytes());
     data.extend_from_slice(&[0; 24]);
 
-    let rgba = icon::render(size, true);
+    let rgba = icon::render(size, true, false);
     for row in rgba.chunks_exact(size as usize * 4).rev() {
         for pixel in row.as_chunks::<4>().0 {
             data.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
